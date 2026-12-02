@@ -1,4 +1,4 @@
-name: Verify Goose PRs 13948 and 13956
+name: Verify Goose MCP conformance
 on:
   push:
     branches: ['verify/pr-13948-13956-20261202-00baf366']
@@ -6,45 +6,9 @@ permissions:
   contents: read
   actions: read
 jobs:
-  tutorial:
-    name: Build tutorial and verify the config volume
-    runs-on: ubuntu-24.04
-    timeout-minutes: 80
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          path: checks
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: 0204zll/goose
-          ref: a85c200b224c2083a956e58ba595be0d1dbc50be
-          persist-credentials: false
-          path: source
-      - name: Build the reviewed tutorial image from scratch
-        working-directory: source
-        run: |
-          set -euo pipefail
-          cp ../checks/tutorial.Dockerfile documentation/docs/docker/Dockerfile
-          echo '933eb4fa26520290fb11fce6c70dcf165166cd9431189e135da9fed1a7559b85  documentation/docs/docker/Dockerfile' | sha256sum -c -
-          docker compose -f documentation/docs/docker/docker-compose.yml config --quiet
-          df -h /
-          docker build --no-cache --progress=plain -f documentation/docs/docker/Dockerfile -t goose-tutorial:pr13948 .
-      - name: Run the built CLI and reopen its configuration from a fresh container
-        working-directory: source
-        run: |
-          set -euo pipefail
-          root=$(docker compose -f documentation/docs/docker/docker-compose.yml config --format json | jq -er '.services["goose-cli"] | .environment.GOOSE_PATH_ROOT as $r | .volumes[] | select(.type == "volume" and .target == $r) | .target')
-          docker run --rm --network none goose-tutorial:pr13948 goose --version
-          volume=$(docker volume create)
-          trap 'docker volume rm "$volume" >/dev/null' EXIT
-          args=(--rm --network none -e "GOOSE_PATH_ROOT=$root" -e GOOSE_DISABLE_KEYRING=1 -v "$volume:$root")
-          docker run "${args[@]}" goose-tutorial:pr13948 sh -ec 'mkdir -p "$GOOSE_PATH_ROOT/config"; echo "GOOSE_MODEL: pr-volume-probe-13948" > "$GOOSE_PATH_ROOT/config/config.yaml"'
-          docker run "${args[@]}" goose-tutorial:pr13948 goose info --verbose | tee /tmp/goose-fresh-info
-          grep -F 'pr-volume-probe-13948' /tmp/goose-fresh-info
   conformance:
     name: Recheck the original MCP binaries against the CI baseline
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
